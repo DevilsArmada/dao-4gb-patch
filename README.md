@@ -29,7 +29,7 @@ The first time it runs, the patch sets the game to your main monitor's resolutio
 The game fills your main monitor with no window outline, and stays visible when you Alt+Tab instead of minimizing. To turn it on or off, use the tick box in the patch window. The change applies the next time you start the game.
 
 - Keep the patch window open. It minimizes itself, and it removes the outline again if the game brings it back.
-- The mouse stays on the game's monitor while you play. Alt+Tab frees it.
+- The mouse can move freely to your other monitors. If it slips off the game while you play, tick **Keep mouse on the game screen** in the patch window. Alt+Tab still frees it.
 - The game's gamma slider only works in full screen.
 - If you pick a resolution lower than your monitor's, the game becomes a smaller picture in the middle of the screen. To fill the screen at a lower resolution, use full screen instead.
 - On a brand new install, start the game once first. Borderless works from the second start.
@@ -61,7 +61,7 @@ One PC: Windows 10, Intel i7-8700, RTX 2080 SUPER, Steam version 1.05.
 - During the last part, almost all of the normal 2 GB was deliberately blocked. The game kept running using the extra memory.
 - About 1,970 MB of memory space was still free at the lowest point. Without the patch, a separate 31-minute run on the same PC dropped to 24 MB.
 
-Borderless window (new in 1.1.0) had a short check on the same PC, with two monitors: loading a save, switching windows, changing resolution, and turning it off again all worked. Display scaling above 100% and long borderless sessions have not been tested.
+Borderless window (added in 1.1.0) had a short check on the same PC, with two monitors: loading a save, switching windows, changing resolution, and turning it off again all worked. Display scaling above 100% and long borderless sessions have not been tested.
 
 The unpatched game did not crash during our own test, so we have not proved that this stops every crash. Long sessions, Denerim, Ostagar, Awakening, other mods, Windows 11, and AMD or Intel graphics have not been tested.
 

@@ -47,10 +47,11 @@
 #define DATA_GATE_OFF      0xF08
 
 #define WND_WIDTH   460
-#define WND_HEIGHT  370
+#define WND_HEIGHT  396
 #define IDC_STATUS  101
 #define IDC_PROGRESS 102
 #define IDC_BORDERLESS 103
+#define IDC_LOCKMOUSE 104
 #define WM_LAUNCH_DONE (WM_USER + 1)
 
 typedef NTSTATUS (NTAPI *pNtQueryInformationProcess)(
@@ -66,6 +67,8 @@ static int g_argc;
 static wchar_t **g_argv;
 static int g_dry_run;
 static HWND g_checkbox;
+static HWND g_lockbox;
+static volatile LONG g_lock_mouse; /* borderless only; can change while playing */
 static int g_borderless; /* choice in effect for this launch */
 
 static void status(const wchar_t *fmt, ...) {
@@ -317,6 +320,18 @@ static int saved_borderless(void) {
     return (int)GetPrivateProfileIntW(L"Setup", L"Borderless", -1, marker);
 }
 
+static int saved_lock_mouse(void) {
+    wchar_t marker[MAX_PATH];
+    return settings_path(marker, L"dao-4gb-patch.ini") &&
+           GetPrivateProfileIntW(L"Setup", L"LockMouse", 0, marker);
+}
+
+static void save_lock_mouse(int on) {
+    wchar_t marker[MAX_PATH];
+    if (settings_path(marker, L"dao-4gb-patch.ini"))
+        WritePrivateProfileStringW(L"Setup", L"LockMouse", on ? L"1" : L"0", marker);
+}
+
 static void save_borderless(int on) {
     wchar_t marker[MAX_PATH];
     if (settings_path(marker, L"dao-4gb-patch.ini"))
@@ -418,7 +433,7 @@ static void keep_borderless(HANDLE process, DWORD pid) {
         EnumWindows(find_game_window, (LPARAM)&f);
 
         int active = f.hwnd && !IsIconic(f.hwnd) && GetForegroundWindow() == f.hwnd;
-        if (!active && clipped) { ClipCursor(NULL); clipped = 0; }
+        if ((!active || !g_lock_mouse) && clipped) { ClipCursor(NULL); clipped = 0; }
         if (!f.hwnd || IsIconic(f.hwnd) || IsHungAppWindow(f.hwnd)) continue;
 
         MONITORINFO mi = { sizeof(mi) };
@@ -461,8 +476,8 @@ static void keep_borderless(HANDLE process, DWORD pid) {
             continue; /* real full screen: leave it alone */
         }
 
-        /* Keep the mouse off other monitors while playing; Alt+Tab frees it. */
-        if (active) {
+        /* Optional: keep the mouse off other monitors; Alt+Tab frees it. */
+        if (active && g_lock_mouse) {
             RECT clip;
             GetClipCursor(&clip);
             if (clip.left < m.left || clip.top < m.top || clip.right > m.right || clip.bottom > m.bottom)
@@ -757,6 +772,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             margin, y, inner, MulDiv(22, dpi, 96), hwnd, (HMENU)IDC_BORDERLESS, NULL, NULL);
         SendMessageW(g_checkbox, WM_SETFONT, (WPARAM)font, TRUE);
         SendMessageW(g_checkbox, BM_SETCHECK, saved_borderless() > 0 ? BST_CHECKED : BST_UNCHECKED, 0);
+        y += MulDiv(24, dpi, 96);
+
+        g_lock_mouse = saved_lock_mouse();
+        g_lockbox = CreateWindowW(L"BUTTON", L"Keep mouse on the game screen (borderless only)",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+            margin, y, inner, MulDiv(22, dpi, 96), hwnd, (HMENU)IDC_LOCKMOUSE, NULL, NULL);
+        SendMessageW(g_lockbox, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(g_lockbox, BM_SETCHECK, g_lock_mouse ? BST_CHECKED : BST_UNCHECKED, 0);
         y += MulDiv(30, dpi, 96);
 
         g_listbox = CreateWindowW(L"LISTBOX", NULL,
@@ -773,6 +796,11 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int on = SendMessageW(g_checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
             save_borderless(on);
             status(L"Borderless %ls the next time you start the game", on ? L"on" : L"off");
+        }
+        if (LOWORD(wp) == IDC_LOCKMOUSE && HIWORD(wp) == BN_CLICKED) {
+            g_lock_mouse = SendMessageW(g_lockbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            save_lock_mouse(g_lock_mouse);
+            status(L"Mouse lock %ls", g_lock_mouse ? L"on" : L"off");
         }
         return 0;
 
