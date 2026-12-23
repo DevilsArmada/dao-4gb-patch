@@ -47,9 +47,10 @@
 #define DATA_GATE_OFF      0xF08
 
 #define WND_WIDTH   460
-#define WND_HEIGHT  340
+#define WND_HEIGHT  370
 #define IDC_STATUS  101
 #define IDC_PROGRESS 102
+#define IDC_BORDERLESS 103
 #define WM_LAUNCH_DONE (WM_USER + 1)
 
 typedef NTSTATUS (NTAPI *pNtQueryInformationProcess)(
@@ -64,6 +65,8 @@ static wchar_t g_copy_exe[MAX_PATH];
 static int g_argc;
 static wchar_t **g_argv;
 static int g_dry_run;
+static HWND g_checkbox;
+static int g_borderless; /* choice in effect for this launch */
 
 static void status(const wchar_t *fmt, ...) {
     wchar_t buf[512];
@@ -300,43 +303,175 @@ static void install_companion_files(const wchar_t *game_dir) {
     }
 }
 
-/* Runs once, so a resolution the player later picks in Options is kept. */
-static void set_resolution_once(void) {
-    wchar_t docs[MAX_PATH], ini[MAX_PATH], backup[MAX_PATH], marker[MAX_PATH];
-    if (SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, docs) != S_OK) return;
-    _snwprintf(ini, MAX_PATH, L"%ls\\BioWare\\Dragon Age\\Settings\\DragonAge.ini", docs);
-    _snwprintf(backup, MAX_PATH, L"%ls.before-4gb-patch", ini);
-    _snwprintf(marker, MAX_PATH, L"%ls\\BioWare\\Dragon Age\\Settings\\dao-4gb-patch.ini", docs);
+static int settings_path(wchar_t *out, const wchar_t *file) {
+    wchar_t docs[MAX_PATH];
+    if (SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, docs) != S_OK) return 0;
+    _snwprintf(out, MAX_PATH, L"%ls\\BioWare\\Dragon Age\\Settings\\%ls", docs, file);
+    out[MAX_PATH - 1] = 0;
+    return 1;
+}
 
-    if (GetFileAttributesW(ini) == INVALID_FILE_ATTRIBUTES) return;
-    if (GetPrivateProfileIntW(L"Setup", L"ResolutionSet", 0, marker)) {
+static int saved_borderless(void) {
+    wchar_t marker[MAX_PATH];
+    if (!settings_path(marker, L"dao-4gb-patch.ini")) return -1;
+    return (int)GetPrivateProfileIntW(L"Setup", L"Borderless", -1, marker);
+}
+
+static void save_borderless(int on) {
+    wchar_t marker[MAX_PATH];
+    if (settings_path(marker, L"dao-4gb-patch.ini"))
+        WritePrivateProfileStringW(L"Setup", L"Borderless", on ? L"1" : L"0", marker);
+}
+
+/* The resolution is set on the first run and when borderless is turned on.
+ * After that, a resolution the player picks in Options is kept. */
+static void apply_display_settings(void) {
+    wchar_t ini[MAX_PATH], backup[MAX_PATH], marker[MAX_PATH];
+    if (!settings_path(ini, L"DragonAge.ini") ||
+        !settings_path(backup, L"DragonAge.ini.before-4gb-patch") ||
+        !settings_path(marker, L"dao-4gb-patch.ini")) return;
+
+    if (GetFileAttributesW(ini) == INVALID_FILE_ATTRIBUTES) {
+        if (g_borderless) status(L"Borderless starts from the second launch");
+        g_borderless = 0;
+        return;
+    }
+
+    int full_screen = GetPrivateProfileIntW(L"VideoOptions", L"FullScreen", 1, ini);
+    int made_windowed = GetPrivateProfileIntW(L"Setup", L"WindowedByPatch", 0, marker);
+    int res_done = GetPrivateProfileIntW(L"Setup", L"ResolutionSet", 0, marker);
+    int was_borderless = GetPrivateProfileIntW(L"Setup", L"BorderlessApplied", 0, marker);
+    int restore_full = !g_borderless && made_windowed;
+    int start_borderless = g_borderless && (full_screen || !was_borderless);
+
+    if (!g_borderless && was_borderless && !g_dry_run)
+        WritePrivateProfileStringW(L"Setup", L"BorderlessApplied", L"0", marker);
+
+    if (!restore_full && !start_borderless && (res_done || !full_screen)) {
         status(L"Using your own graphics settings");
         return;
     }
-    if (!GetPrivateProfileIntW(L"VideoOptions", L"FullScreen", 1, ini)) return;
 
     /* The game's full screen mode always uses the primary monitor. */
     DEVMODEW dm = {0};
     dm.dmSize = sizeof(dm);
     if (!EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm)) return;
     if (g_dry_run) {
-        status(L"[DRY RUN] Would set resolution to %lu x %lu", dm.dmPelsWidth, dm.dmPelsHeight);
+        status(L"[DRY RUN] Would set %lu x %lu, %ls", dm.dmPelsWidth, dm.dmPelsHeight,
+               g_borderless ? L"borderless window" : L"full screen");
         return;
     }
 
     CopyFileW(ini, backup, TRUE);
-    wchar_t w[16], h[16];
-    _snwprintf(w, 16, L"%lu", dm.dmPelsWidth);
-    _snwprintf(h, 16, L"%lu", dm.dmPelsHeight);
-    if (WritePrivateProfileStringW(L"VideoOptions", L"ResolutionWidth", w, ini) &&
-        WritePrivateProfileStringW(L"VideoOptions", L"ResolutionHeight", h, ini)) {
+    if (start_borderless || !res_done) {
+        wchar_t w[16], h[16];
+        _snwprintf(w, 16, L"%lu", dm.dmPelsWidth);
+        _snwprintf(h, 16, L"%lu", dm.dmPelsHeight);
+        if (!WritePrivateProfileStringW(L"VideoOptions", L"ResolutionWidth", w, ini) ||
+            !WritePrivateProfileStringW(L"VideoOptions", L"ResolutionHeight", h, ini)) {
+            status(L"Could not set resolution (code %lu)", GetLastError());
+            return;
+        }
         WritePrivateProfileStringW(L"Setup", L"ResolutionSet", L"1", marker);
-        status(L"Resolution set to %ls x %ls (first run only)", w, h);
-    } else {
-        status(L"Could not set resolution (code %lu)", GetLastError());
+        status(L"Resolution set to %ls x %ls", w, h);
     }
+    if (start_borderless) {
+        if (full_screen) {
+            WritePrivateProfileStringW(L"VideoOptions", L"FullScreen", L"0", ini);
+            WritePrivateProfileStringW(L"Setup", L"WindowedByPatch", L"1", marker);
+        }
+        WritePrivateProfileStringW(L"Setup", L"BorderlessApplied", L"1", marker);
+    } else if (restore_full) {
+        WritePrivateProfileStringW(L"VideoOptions", L"FullScreen", L"1", ini);
+        WritePrivateProfileStringW(L"Setup", L"WindowedByPatch", L"0", marker);
+    }
+    status(g_borderless ? L"Display: borderless window" : L"Display: full screen");
 }
 
+/* --- Borderless window --- */
+
+typedef struct { DWORD pid; HWND hwnd; } FindGameWindow;
+
+static BOOL CALLBACK find_game_window(HWND hwnd, LPARAM lp) {
+    FindGameWindow *f = (FindGameWindow*)lp;
+    DWORD pid = 0;
+    wchar_t cls[32] = L"";
+    RECT rc;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != f->pid || !IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return TRUE;
+    GetClassNameW(hwnd, cls, 32);
+    if (wcscmp(cls, L"#32770") == 0) return TRUE; /* message boxes */
+    if (!IsIconic(hwnd) && (!GetClientRect(hwnd, &rc) || rc.right < 640 || rc.bottom < 480)) return TRUE;
+    f->hwnd = hwnd;
+    return FALSE;
+}
+
+/* Runs until the game exits. The game puts its border back after a resolution
+ * change, so this keeps checking. The window is never stretched: the game reads
+ * the mouse in its own resolution, so clicks would land in the wrong place. */
+static void keep_borderless(HANDLE process, DWORD pid) {
+    HWND ours = NULL;
+    RECT target = {0}, last = {0};
+    int clipped = 0;
+    while (WaitForSingleObject(process, 100) == WAIT_TIMEOUT) {
+        FindGameWindow f = { pid, NULL };
+        EnumWindows(find_game_window, (LPARAM)&f);
+
+        int active = f.hwnd && !IsIconic(f.hwnd) && GetForegroundWindow() == f.hwnd;
+        if (!active && clipped) { ClipCursor(NULL); clipped = 0; }
+        if (!f.hwnd || IsIconic(f.hwnd) || IsHungAppWindow(f.hwnd)) continue;
+
+        MONITORINFO mi = { sizeof(mi) };
+        POINT origin = {0, 0};
+        GetMonitorInfoW(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &mi);
+        RECT m = mi.rcMonitor, client, rc;
+        int mw = m.right - m.left, mh = m.bottom - m.top;
+
+        LONG style = GetWindowLongW(f.hwnd, GWL_STYLE);
+        LONG border = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        if ((style & WS_CAPTION) == WS_CAPTION) {
+            /* Wait until the game has finished sizing its window. */
+            GetClientRect(f.hwnd, &client);
+            if (!EqualRect(&client, &last)) { last = client; continue; }
+
+            /* Windows can trim a bordered window that is as big as the screen. */
+            int w = client.right, h = client.bottom;
+            if (w > mw - 64 && h > mh - 64) { w = mw; h = mh; }
+            target.left = m.left + (mw - w) / 2;
+            target.top = m.top + (mh - h) / 2;
+            target.right = target.left + w;
+            target.bottom = target.top + h;
+            SetWindowLongW(f.hwnd, GWL_STYLE, (style & ~border) | WS_POPUP);
+            SetWindowPos(f.hwnd, NULL, target.left, target.top, w, h,
+                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
+            if (!ours) {
+                /* A windowed game does not take focus from this window itself. */
+                if (GetForegroundWindow() == g_hwnd) SetForegroundWindow(f.hwnd);
+                ShowWindowAsync(g_hwnd, SW_SHOWMINNOACTIVE);
+            }
+            ours = f.hwnd;
+        } else if (f.hwnd == ours) {
+            SetRectEmpty(&last);
+            GetWindowRect(f.hwnd, &rc);
+            if (!EqualRect(&rc, &target))
+                SetWindowPos(f.hwnd, NULL, target.left, target.top,
+                             target.right - target.left, target.bottom - target.top,
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        } else {
+            continue; /* real full screen: leave it alone */
+        }
+
+        /* Keep the mouse off other monitors while playing; Alt+Tab frees it. */
+        if (active) {
+            RECT clip;
+            GetClipCursor(&clip);
+            if (clip.left < m.left || clip.top < m.top || clip.right > m.right || clip.bottom > m.bottom)
+                ClipCursor(&m);
+            clipped = 1;
+        }
+    }
+    if (clipped) ClipCursor(NULL);
+}
 /* --- Launch thread --- */
 
 static DWORD WINAPI launch_thread(LPVOID param) {
@@ -375,7 +510,20 @@ static DWORD WINAPI launch_thread(LPVOID param) {
     }
 
     install_companion_files(game_dir);
-    set_resolution_once();
+
+    int choice = saved_borderless();
+    if (choice < 0 && !g_dry_run) {
+        choice = MessageBoxW(g_hwnd,
+            L"Use a borderless window?\n\n"
+            L"Yes: fills the screen, and the game stays visible when you Alt+Tab.\n"
+            L"No: normal full screen.\n\n"
+            L"You can change this later with the tick box in the patch window.",
+            L"DAO 4GB Patch", MB_YESNO | MB_ICONQUESTION) == IDYES;
+        save_borderless(choice);
+        SendMessageW(g_checkbox, BM_SETCHECK, choice ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+    g_borderless = choice > 0;
+    apply_display_settings();
 
     step(2);
     status(L"Creating 4 GB copy...");
@@ -435,6 +583,8 @@ static DWORD WINAPI launch_thread(LPVOID param) {
     SetEnvironmentVariableA("SteamAppId", STEAM_APP_ID);
     SetEnvironmentVariableA("SteamGameId", STEAM_APP_ID);
     SetEnvironmentVariableA("SteamOverlayGameId", STEAM_APP_ID);
+    /* Stops Windows display scaling from resizing the borderless window. */
+    if (g_borderless) SetEnvironmentVariableA("__COMPAT_LAYER", "HighDpiAware");
 
     if (!CreateProcessW(g_copy_exe, cmdline, NULL, NULL, FALSE, flags,
                         NULL, game_dir, (STARTUPINFOW*)&si, &pi)) {
@@ -540,7 +690,7 @@ static DWORD WINAPI launch_thread(LPVOID param) {
 
     g_game_process = pi.hProcess;
 
-    /* Wait for game exit in a secondary wait */
+    if (g_borderless) keep_borderless(pi.hProcess, pi.dwProcessId);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD game_exit;
     GetExitCodeProcess(pi.hProcess, &game_exit);
@@ -602,6 +752,13 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessageW(g_progress, PBM_SETSTEP, 1, 0);
         y += MulDiv(28, dpi, 96);
 
+        g_checkbox = CreateWindowW(L"BUTTON", L"Borderless window (easier Alt+Tab)",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+            margin, y, inner, MulDiv(22, dpi, 96), hwnd, (HMENU)IDC_BORDERLESS, NULL, NULL);
+        SendMessageW(g_checkbox, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(g_checkbox, BM_SETCHECK, saved_borderless() > 0 ? BST_CHECKED : BST_UNCHECKED, 0);
+        y += MulDiv(30, dpi, 96);
+
         g_listbox = CreateWindowW(L"LISTBOX", NULL,
             WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | WS_BORDER | LBS_NOSEL | LBS_HASSTRINGS,
             margin, y, inner, ch - y - margin, hwnd, (HMENU)IDC_STATUS, NULL, NULL);
@@ -610,6 +767,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         CreateThread(NULL, 0, launch_thread, NULL, 0, NULL);
         return 0;
     }
+
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDC_BORDERLESS && HIWORD(wp) == BN_CLICKED) {
+            int on = SendMessageW(g_checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            save_borderless(on);
+            status(L"Borderless %ls the next time you start the game", on ? L"on" : L"off");
+        }
+        return 0;
 
     case WM_LAUNCH_DONE: {
         if (g_dry_run) {

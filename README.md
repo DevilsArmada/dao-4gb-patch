@@ -8,6 +8,7 @@ An unofficial community patch that helps reduce random crashes to desktop in **D
 2. Download the zip from the **Releases** page and extract **all** of it to a normal folder, such as your Desktop.
 3. Start Steam and sign in.
 4. Double-click **`DAO-4GB-Patch.exe`**. It finds the game, sets everything up and starts it.
+5. The first time, it asks if you want a **borderless window**. Choose Yes if you often switch to other windows with Alt+Tab.
 
 Start the game this way every time. Pressing Play in Steam starts it without the 4 GB fix. Leave the small patch window open while you play; it closes by itself.
 
@@ -21,7 +22,17 @@ GOG, EA app and disc versions are not supported.
 
 ## Graphics settings
 
-The first time it runs, the patch sets the game to your main monitor's resolution. It does this once. After that, whatever you choose in the game's Options menu is kept. If the game is set to windowed mode, the patch leaves the resolution alone.
+The first time it runs, the patch sets the game to your main monitor's resolution. It does this once. After that, whatever you choose in the game's Options menu is kept. If the game is set to windowed mode, the patch leaves the resolution alone unless you turn on borderless.
+
+### Borderless window (optional)
+
+The game fills your main monitor with no window outline, and stays visible when you Alt+Tab instead of minimizing. To turn it on or off, use the tick box in the patch window. The change applies the next time you start the game.
+
+- Keep the patch window open. It minimizes itself, and it removes the outline again if the game brings it back.
+- The mouse stays on the game's monitor while you play. Alt+Tab frees it.
+- The game's gamma slider only works in full screen.
+- If you pick a resolution lower than your monitor's, the game becomes a smaller picture in the middle of the screen. To fill the screen at a lower resolution, use full screen instead.
+- On a brand new install, start the game once first. Borderless works from the second start.
 
 ## What it changes
 
@@ -29,7 +40,7 @@ The first time it runs, the patch sets the game to your main monitor's resolutio
 |---|---|
 | Game's `bin_ship` folder | Adds `d3d9.dll` (DXVK) and `dxvk.conf`. If a `d3d9.dll` is already there, neither file is added |
 | Game's `bin_ship` folder | Adds a temporary `DAOrigins_laa.exe` while you play, then deletes it |
-| `Documents\BioWare\Dragon Age\Settings` | Sets the resolution once. Keeps a copy of your old settings as `DragonAge.ini.before-4gb-patch` |
+| `Documents\BioWare\Dragon Age\Settings` | Sets the resolution once, and switches between windowed and full screen if you turn borderless on or off. Remembers your choice in `dao-4gb-patch.ini`. Keeps a copy of your old settings as `DragonAge.ini.before-4gb-patch` |
 
 `DAOrigins.exe` itself is not modified. Steam still has to be running and signed in to an account that can play the game.
 
@@ -49,6 +60,8 @@ One PC: Windows 10, Intel i7-8700, RTX 2080 SUPER, Steam version 1.05.
 - 19 minutes at 3440x1440 with the highest detail settings, loading areas from five origin stories about 15 times. No crash.
 - During the last part, almost all of the normal 2 GB was deliberately blocked. The game kept running using the extra memory.
 - About 1,970 MB of memory space was still free at the lowest point. Without the patch, a separate 31-minute run on the same PC dropped to 24 MB.
+
+Borderless window (new in 1.1.0) had a short check on the same PC, with two monitors: loading a save, switching windows, changing resolution, and turning it off again all worked. Display scaling above 100% and long borderless sessions have not been tested.
 
 The unpatched game did not crash during our own test, so we have not proved that this stops every crash. Long sessions, Denerim, Ostagar, Awakening, other mods, Windows 11, and AMD or Intel graphics have not been tested.
 
