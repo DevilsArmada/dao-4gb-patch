@@ -55,7 +55,7 @@ To get your old settings back, delete `DragonAge.ini` in the settings folder and
 
 ## What was tested
 
-**Real play:** multiple hours in one night, reported by a player whose game used to crash after about 10 minutes.
+**Real play:** multiple hours, reported by a player whose game used to crash after about 10 minutes.
 
 **Stress tests on a second PC:**
 
