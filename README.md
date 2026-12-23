@@ -55,15 +55,19 @@ To get your old settings back, delete `DragonAge.ini` in the settings folder and
 
 ## What was tested
 
+**Player report:** one player whose game used to crash after about 10 minutes has since played for multiple hours in one night with the patch.
+
+**Our own tests:**
+
 One PC: Windows 10, Intel i7-8700, RTX 2080 SUPER, Steam version 1.05.
 
 - 19 minutes at 3440x1440 with the highest detail settings, loading areas from five origin stories about 15 times. No crash.
 - During the last part, almost all of the normal 2 GB was deliberately blocked. The game kept running using the extra memory.
 - About 1,970 MB of memory space was still free at the lowest point. Without the patch, a separate 31-minute run on the same PC dropped to 24 MB.
 
-Borderless window (added in 1.1.0) had a short check on the same PC, with two monitors: loading a save, switching windows, changing resolution, and turning it off again all worked. Display scaling above 100% and long borderless sessions have not been tested.
+Borderless window (added in 1.1.0) had a short check on the same PC, with two monitors: loading a save, switching windows, changing resolution, and turning it off again all worked. Display scaling above 100% has not been tested.
 
-The unpatched game did not crash during our own test, so we have not proved that this stops every crash. Long sessions, Denerim, Ostagar, Awakening, other mods, Windows 11, and AMD or Intel graphics have not been tested.
+The unpatched game did not crash during our own test, so we have not proved that this stops every crash. Apart from the player report above, long sessions have not been tested. Denerim, Ostagar, Awakening, other mods, Windows 11, and AMD or Intel graphics have not been tested.
 
 ## If something goes wrong
 
