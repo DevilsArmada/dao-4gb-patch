@@ -53,21 +53,11 @@ The game fills your main monitor with no window outline, and stays visible when 
 
 To get your old settings back, delete `DragonAge.ini` in the settings folder and rename `DragonAge.ini.before-4gb-patch` to `DragonAge.ini`.
 
-## What was tested
+## Testing
 
-**Real play:** multiple hours, reported by a player whose game used to crash after about 10 minutes.
+Tested with multiple hours of real play, reported by a player whose game used to crash after about 10 minutes.
 
-**Stress tests on a second PC:**
-
-Windows 10, Intel i7-8700, RTX 2080 SUPER, Steam version 1.05.
-
-- Loaded areas from five origin stories about 15 times in a row, at 3440x1440 with the highest detail settings. No crash.
-- During the last part, almost all of the normal 2 GB was deliberately blocked. The game kept running using the extra memory.
-- About 1,970 MB of memory space was still free at the lowest point. Without the patch, a separate 31-minute run on the same PC dropped to 24 MB.
-
-Borderless window (added in 1.1.0) had a short check on the same PC, with two monitors: loading a save, switching windows, changing resolution, and turning it off again all worked. Display scaling above 100% has not been tested.
-
-The unpatched game did not crash during our own test, so we have not proved that this stops every crash. Denerim, Ostagar, Awakening, other mods, Windows 11, and AMD or Intel graphics were not part of our stress tests.
+Not every PC setup has been tested, and the patch may not stop every crash.
 
 ## If something goes wrong
 
